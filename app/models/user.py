@@ -1,14 +1,15 @@
-from pydantic import BaseModel, EmailStr, Field
-from typing import Optional, List
-from bson import ObjectId
+from app.database import db
+from app.schemas.user import UserInDB
+from bson.objectid import ObjectId
 
-class User(BaseModel):
-    id: Optional[str] = Field(alias="_id")
-    full_name: str
-    email: EmailStr
-    phone_number: str
-    referrer_id: Optional[str]
-    is_active: bool = True
-    terms_accepted: bool = False
-    groups: List[str] = []
-    user_permissions: List[str] = []
+user_collection = db.get_collection("users")
+
+async def get_user_by_email(email: str):
+    user = await user_collection.find_one({"email": email})
+    return user
+
+async def create_user(user_data: dict):
+    user_data["created_at"] = user_data.get("created_at")
+    new_user = await user_collection.insert_one(user_data)
+    created_user = await user_collection.find_one({"_id": new_user.inserted_id})
+    return created_user
