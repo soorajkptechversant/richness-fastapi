@@ -53,8 +53,9 @@ def mark_beginner_paid(
         raise HTTPException(status_code=404, detail=str(e))
 
     board = db.query(Board).filter(Board.id == m.board_id).first()
-    board_type = BoardTypeSchema(board.name.value if board else BoardTypeSchema.pearl)
-
+    board_base_name = board.name.split('-')[0] if board else "Pearl"
+    board_type = BoardTypeSchema(board_base_name)
+    
     return BoardMembershipResponse(
         id=m.id,
         user_id=m.user_id,
@@ -91,7 +92,7 @@ def list_boards(
         }
         out.append({
             "id": b.id,
-            "name": b.name.value,
+            "name": b.name,
             "counts": counts
         })
     return out
@@ -106,13 +107,13 @@ def list_members_by_board(
     """
     Get memberships on a board; optional role filter.
     """
-    board = db.query(Board).filter(Board.name == BoardType(board_type.value)).first()
+    board = db.query(Board).filter(Board.name == BoardType(board_type)).first()
     if not board:
         return []
 
     q = db.query(BoardMembership).filter(BoardMembership.board_id == board.id)
     if role:
-        q = q.filter(BoardMembership.role == Role(role.value))
+        q = q.filter(BoardMembership.role == Role(role))
     rows = q.all()
 
     result = []
@@ -121,7 +122,7 @@ def list_members_by_board(
             "membership_id": m.id,
             "user_id": m.user_id,
             "board_id": m.board_id,
-            "role": m.role.value,
+            "role": m.role,
             "is_paid": m.is_paid
         })
     return result

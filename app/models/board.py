@@ -1,19 +1,22 @@
-from sqlalchemy import Column, Integer, Boolean, ForeignKey, Enum
+from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 from app.sql_database import Base
 import enum
-from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, Enum
 from app.database import db
 from bson import ObjectId
 
 
 class BoardType(str, enum.Enum):
-    pearl = "Pearl"
-    ruby = "Ruby"
-    sapphire = "Sapphire"
-    emerald = "Emerald"
-    diamond = "Diamond"
-    black_crown_diamond = "Black Crown Diamond"
+    Pearl = "Pearl"
+    Ruby = "Ruby"
+    Sapphire = "Sapphire"
+    Emerald = "Emerald"
+    Diamond = "Diamond"
+    BlackCrownDiamond = "Black Crown Diamond"
+
+    def __str__(self):
+        return self.value
+
 
 class Role(str, enum.Enum):
     beginner = "Beginner"
@@ -21,15 +24,17 @@ class Role(str, enum.Enum):
     trainer = "Trainer"
     mentor = "Mentor"
 
+
 class Board(Base):
     __tablename__ = "boards"
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(Enum(BoardType), nullable=False, index=True, unique=True)
+    name = Column(String(255), nullable=False, index=True, unique=True)
 
     users = relationship("BoardMembership", back_populates="board")
+
     def __repr__(self):
-        return f"{self.name.value}"
+        return f"{self.name}"
 
 
 class BoardMembership(Base):

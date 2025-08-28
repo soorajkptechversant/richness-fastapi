@@ -1,97 +1,75 @@
 from sqlalchemy.orm import Session
-from app import models, schemas
-from app.models.board import Board, BoardMembership, BoardType, Role
-from typing import Optional, List
-from fastapi import HTTPException
+from sqlalchemy import func
+from app.models.board import Board, BoardMembership, Role
+from typing import Optional
 
-# --- helpers ---
+# ----------------------
+# Helper functions
+# ----------------------
 
-def _get_or_create_board(db: Session, board_type: BoardType) -> Board:
-    board = db.query(Board).filter(Board.name == board_type).first()
-    if not board:
-        board = Board(name=board_type)
-        db.add(board)
-        db.commit()
-        db.refresh(board)
+def _sanitize_name(name: str) -> str:
+    """Ensure name is printable and under 255 chars."""
+    sanitized = "".join(c for c in name if c.isprintable()).strip()
+    return sanitized[:255]
+
+def _create_new_board(db: Session, base_name: str = "Pearl") -> Board:
+    """Create a new board with a safe, unique name."""
+    count = db.query(func.count(Board.id)).filter(Board.name.like(f"{base_name}%")).scalar() or 0
+    new_name = f"{base_name}-{count + 1}" if count > 0 else base_name
+    new_name = _sanitize_name(new_name)
+    board = Board(name=new_name)
+    db.add(board)
+    db.commit()
+    db.refresh(board)
+    print(f"[DEBUG] Created board: {repr(new_name)}")
     return board
 
-def _next_board_type(curr: BoardType) -> Optional[BoardType]:
-    order = [
-        BoardType.pearl, BoardType.ruby, BoardType.sapphire,
-        BoardType.emerald, BoardType.diamond, BoardType.black_crown_diamond
-    ]
-    if curr not in order:
+def _next_board_type(curr: str) -> Optional[str]:
+    """Get next board type name."""
+    order = ["Pearl", "Ruby", "Sapphire", "Emerald", "Diamond", "Black Crown Diamond"]
+    base = curr.split("-")[0].capitalize()
+    if base not in order:
         return None
-    idx = order.index(curr)
+    idx = order.index(base)
     return order[idx + 1] if idx + 1 < len(order) else None
 
-# --- public crud ---
+# ----------------------
+# Public CRUD
+# ----------------------
 
 def assign_to_board(db: Session, user_id: str) -> BoardMembership:
-    """
-    Assign a new user to the correct side on the first available Pearl board.
-    Follows the structure:
-    - 4 Beginners per side
-    - 2 Helpers per side
-    - 1 Trainer per side
-    - Mentor is common per board
-    """
-    # Get or create Pearl board
-    pearl_board = db.query(Board).filter(Board.name == BoardType.pearl).first()
+    """Assign a user to the first available Pearl board."""
+    pearl_board = db.query(Board).filter(Board.name.like("Pearl%")).first()
     if not pearl_board:
-        pearl_board = Board(name=BoardType.pearl)
-        db.add(pearl_board)
-        db.commit()
-        db.refresh(pearl_board)
+        pearl_board = _create_new_board(db)
 
-    # Fetch current members on this board
     members = db.query(BoardMembership).filter(BoardMembership.board_id == pearl_board.id).all()
-
-    # Count roles per side
-    side_a = {'beginner': [], 'helper': [], 'trainer': []}
-    side_b = {'beginner': [], 'helper': [], 'trainer': []}
+    side_a = {"beginner": [], "helper": [], "trainer": []}
+    side_b = {"beginner": [], "helper": [], "trainer": []}
     mentor = None
 
-    # Assign existing members to sides
     for m in members:
         if m.role == Role.mentor:
             mentor = m
             continue
-        # Determine which side to place based on counts
-        if len(side_a[m.role.value.lower()]) < {'beginner': 4, 'helper': 2, 'trainer': 1}[m.role.value.lower()]:
-            side_a[m.role.value.lower()].append(m)
+        role_key = m.role.value.lower()
+        if len(side_a[role_key]) < {"beginner": 4, "helper": 2, "trainer": 1}[role_key]:
+            side_a[role_key].append(m)
         else:
-            side_b[m.role.value.lower()].append(m)
+            side_b[role_key].append(m)
 
-    # Determine new user's role
-    if len(side_a['beginner']) < 4:
+    # Determine new role
+    role = None
+    if len(side_a["beginner"]) < 4 or len(side_b["beginner"]) < 4:
         role = Role.beginner
-        side = 'A'
-    elif len(side_b['beginner']) < 4:
-        role = Role.beginner
-        side = 'B'
-    elif len(side_a['helper']) < 2:
+    elif len(side_a["helper"]) < 2 or len(side_b["helper"]) < 2:
         role = Role.helper
-        side = 'A'
-    elif len(side_b['helper']) < 2:
-        role = Role.helper
-        side = 'B'
-    elif len(side_a['trainer']) < 1:
+    elif len(side_a["trainer"]) < 1 or len(side_b["trainer"]) < 1:
         role = Role.trainer
-        side = 'A'
-    elif len(side_b['trainer']) < 1:
-        role = Role.trainer
-        side = 'B'
     else:
-        # If all slots full, create a new Pearl board
-        pearl_board = Board(name=BoardType.pearl)
-        db.add(pearl_board)
-        db.commit()
-        db.refresh(pearl_board)
+        pearl_board = _create_new_board(db)
         role = Role.beginner
-        side = 'A'
 
-    # Create the membership
     membership = BoardMembership(
         user_id=user_id,
         board_id=pearl_board.id,
@@ -101,116 +79,92 @@ def assign_to_board(db: Session, user_id: str) -> BoardMembership:
     db.add(membership)
     db.commit()
     db.refresh(membership)
-
     return membership
 
-
 def mark_as_paid(db: Session, membership_id: int) -> BoardMembership:
+    """Mark a beginner as paid and trigger promotion."""
     membership = db.query(BoardMembership).filter(
         BoardMembership.id == membership_id,
         BoardMembership.role == Role.beginner
     ).first()
-
     if not membership:
         raise ValueError("Beginner membership not found.")
-
     membership.is_paid = True
     db.commit()
     db.refresh(membership)
-
     check_and_promote(db, membership.board_id)
     return membership
 
-# --- placeholder promotion logic (side-aware version comes next step) ---
-
-def _next_board_type(curr: BoardType) -> BoardType:
-    """Get next board type in order"""
-    order = [
-        BoardType.pearl, BoardType.ruby, BoardType.sapphire,
-        BoardType.emerald, BoardType.diamond, BoardType.black_crown_diamond
-    ]
-    idx = order.index(curr)
-    return order[idx + 1] if idx + 1 < len(order) else None
-
-
 def check_and_promote(db: Session, board_id: int):
-    """Side-based promotion according to your rules"""
     board = db.query(Board).filter(Board.id == board_id).first()
     if not board:
         return
 
-    # Fetch all roles
-    beginners = db.query(BoardMembership).filter(
-        BoardMembership.board_id == board_id,
-        BoardMembership.role == Role.beginner
-    ).order_by(BoardMembership.id).all()
-
-    helpers = db.query(BoardMembership).filter(
-        BoardMembership.board_id == board_id,
-        BoardMembership.role == Role.helper
-    ).order_by(BoardMembership.id).all()
-
-    trainers = db.query(BoardMembership).filter(
-        BoardMembership.board_id == board_id,
-        BoardMembership.role == Role.trainer
-    ).order_by(BoardMembership.id).all()
-
-    mentor = db.query(BoardMembership).filter(
-        BoardMembership.board_id == board_id,
-        BoardMembership.role == Role.mentor
-    ).first()
-
-    if not mentor or len(beginners) < 8 or len(helpers) < 4 or len(trainers) < 2:
-        # Not enough users to promote
+    members = db.query(BoardMembership).filter(BoardMembership.board_id == board.id).all()
+    if not members:
         return
 
-    # Check if either side is fully paid (4 beginners + 2 helpers + 1 trainer)
-    # Side A: first half, Side B: second half
-    side_a_beginners = beginners[:4]
-    side_b_beginners = beginners[4:8]
-    side_a_helpers = helpers[:2]
-    side_b_helpers = helpers[2:4]
-    side_a_trainer = trainers[:1]
-    side_b_trainer = trainers[1:2]
+    # Separate by role
+    role_map = {"beginner": [], "helper": [], "trainer": [], "mentor": []}
+    for m in members:
+        role_map[m.role.value.lower()].append(m)
 
-    # Check if side A is complete
-    side_a_paid = all(b.is_paid for b in side_a_beginners)
-    side_b_paid = all(b.is_paid for b in side_b_beginners)
+    mentor = role_map["mentor"][0] if role_map["mentor"] else None
+    if not mentor:
+        print("[DEBUG] No mentor, cannot promote")
+        return
 
-    if not (side_a_paid or side_b_paid):
-        return  # Nothing to promote
+    # Split sides dynamically
+    def split_side(lst, side_count):
+        return lst[:side_count], lst[side_count:]
 
-    # --- Promote Mentor to next board if any side is complete ---
-    next_board_type = _next_board_type(board.name)
-    if next_board_type:
-        next_board_for_mentor = _get_or_create_board(db, next_board_type)
-        mentor.board_id = next_board_for_mentor.id
+    side_a_beginners, side_b_beginners = split_side(role_map["beginner"], 4)
+    side_a_helpers, side_b_helpers = split_side(role_map["helper"], 2)
+    side_a_trainers, side_b_trainers = split_side(role_map["trainer"], 1)
 
-    # --- Create a new Pearl board for promotions ---
-    new_pearl_board = Board(name=BoardType.pearl)
-    db.add(new_pearl_board)
-    db.commit()
-    db.refresh(new_pearl_board)
+    side_a_paid = side_a_beginners and all(b.is_paid for b in side_a_beginners)
+    side_b_paid = side_b_beginners and all(b.is_paid for b in side_b_beginners)
 
-    # --- Function to promote one side ---
-    def promote_side(beginners, helpers, trainer):
+    print(f"[DEBUG] side_a_paid={side_a_paid}, side_b_paid={side_b_paid}")
+
+    # Only promote sides that are fully paid
+    def promote_side(beginners, helpers, trainers):
+        if not beginners:
+            return None
+        new_board = _create_new_board(db)
         for b in beginners:
             b.role = Role.helper
-            b.board_id = new_pearl_board.id
+            b.board_id = new_board.id
             b.is_paid = False
         for h in helpers:
             h.role = Role.trainer
-            h.board_id = new_pearl_board.id
+            h.board_id = new_board.id
             h.is_paid = False
-        for t in trainer:
+        for t in trainers:
             t.role = Role.mentor
-            t.board_id = new_pearl_board.id
+            t.board_id = new_board.id
             t.is_paid = False
+        db.flush()
+        return new_board
 
-    # Promote completed sides
     if side_a_paid:
-        promote_side(side_a_beginners, side_a_helpers, side_a_trainer)
+        promote_side(side_a_beginners, side_a_helpers, side_a_trainers)
     if side_b_paid:
-        promote_side(side_b_beginners, side_b_helpers, side_b_trainer)
+        promote_side(side_b_beginners, side_b_helpers, side_b_trainers)
+
+    # Promote mentor to next board only if both sides are paid
+    if side_a_paid and side_b_paid:
+        next_board_name = _next_board_type(board.name)
+        if next_board_name:
+            next_board = db.query(Board).filter(Board.name == next_board_name).first()
+            if not next_board:
+                next_board = Board(name=_sanitize_name(next_board_name))
+                db.add(next_board)
+                db.commit()
+                db.refresh(next_board)
+            print(f"[DEBUG] Moving mentor {mentor.user_id} to {next_board.name}")
+            mentor.role = Role.beginner
+            mentor.board_id = next_board.id
+            db.flush()
 
     db.commit()
