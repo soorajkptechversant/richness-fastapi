@@ -22,7 +22,7 @@ from dotenv import load_dotenv
 from app.utils.dependencies import get_current_user  
 from datetime import datetime, timedelta
 
-load_dotenv()  # this reads your .env file
+load_dotenv() 
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
@@ -31,9 +31,7 @@ router = APIRouter()
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = HTTPBearer()
 
-# -------------------
-# Password utilities
-# -------------------
+
 def hash_password(password: str):
     return pwd_context.hash(password)
 
@@ -62,16 +60,11 @@ def create_access_token(data: dict, expires_delta: timedelta = timedelta(hours=1
 
 
 
-# -------------------
-# Dependency wrapper for login required
-# -------------------
 def require_login(current_user: dict = Depends(get_current_user)):
     return current_user
 
 
-# -------------------
-# Register User (no login required)
-# -------------------
+
 @router.post("/register", response_model=dict)
 async def register_user(user: UserCreate, db: Session = Depends(get_db)):
     existing = await get_user_by_email(user.email)
@@ -92,17 +85,11 @@ async def register_user(user: UserCreate, db: Session = Depends(get_db)):
     return {"message": "User registered successfully", "user_id": mongo_user_id}
 
 
-# -------------------
-# Login User (no login required)
-# -------------------
-
-
-
 
 @router.post("/login", response_model=Token)
 async def login(user: UserLogin):
     db_user = await get_user_by_email(user.email)
-    print("DEBUG USER:", db_user)   # 👈 see what comes back
+    print("DEBUG USER:", db_user)  
 
     if not db_user or not verify_password(user.password, db_user["password"]):
         raise HTTPException(status_code=401, detail="Invalid credentials")
@@ -110,20 +97,18 @@ async def login(user: UserLogin):
     access_token = create_access_token(
         data={
             "sub": db_user["email"],
-            "role": db_user.get("role")   # 👈 might be None if not projected
+            "role": db_user.get("role")  
         }
     )
     return {"access_token": access_token, "token_type": "bearer"}
 
 
-# -------------------
-# Mark Beginner as Paid (Mentor only)
-# -------------------
+
 @router.post("/board/mark-paid/{membership_id}", response_model=dict)
 def mark_beginner_paid(
     membership_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_login)  # <-- login required
+    current_user: dict = Depends(require_login)  
 ):
     if current_user["role"] != "mentor":
         raise HTTPException(status_code=403, detail="Only mentors can mark beginners as paid")
@@ -132,14 +117,12 @@ def mark_beginner_paid(
     return {"message": f"Beginner {membership.user_id} marked as paid"}
 
 
-# -------------------
-# View Board Members
-# -------------------
+
 @router.get("/board/{board_name}", response_model=List[dict])
 def view_board(
     board_name: str, 
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_login)  # <-- login required
+    current_user: dict = Depends(require_login) 
 ):
     try:
         board_type = BoardType[board_name.lower()]

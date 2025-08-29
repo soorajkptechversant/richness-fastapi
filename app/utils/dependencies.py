@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Dict, Any
 from dotenv import load_dotenv
 oauth2_scheme = HTTPBearer()
-load_dotenv()  # this reads your .env file
+load_dotenv() 
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
@@ -32,7 +32,7 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(o
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-        # Optional expiration check
+        
         if exp and datetime.utcnow().timestamp() > exp:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,

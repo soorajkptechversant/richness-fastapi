@@ -1,0 +1,28 @@
+# Python cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment files
+.env
+
+# SQL dumps or local databases
+*.sql
+*.sqlite3
+
+# Docker related
+*.log
+docker-compose.override.yml
+
+# VSCode / IDE
+.vscode/
+.idea/
+*.swp
+
+# Ignore Python egg/build/dist
+*.egg-info/
+dist/
+build/
+
+# Ignore any compiled C extensions
+*.so

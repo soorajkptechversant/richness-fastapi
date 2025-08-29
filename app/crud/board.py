@@ -3,9 +3,6 @@ from sqlalchemy import func
 from app.models.board import Board, BoardMembership, Role
 from typing import Optional
 
-# ----------------------
-# Helper functions
-# ----------------------
 
 def _sanitize_name(name: str) -> str:
     """Ensure name is printable and under 255 chars."""
@@ -33,9 +30,6 @@ def _next_board_type(curr: str) -> Optional[str]:
     idx = order.index(base)
     return order[idx + 1] if idx + 1 < len(order) else None
 
-# ----------------------
-# Public CRUD
-# ----------------------
 
 def assign_to_board(db: Session, user_id: str) -> BoardMembership:
     """Assign a user to the first available Pearl board."""
@@ -104,7 +98,6 @@ def check_and_promote(db: Session, board_id: int):
     if not members:
         return
 
-    # Separate by role
     role_map = {"beginner": [], "helper": [], "trainer": [], "mentor": []}
     for m in members:
         role_map[m.role.value.lower()].append(m)
@@ -114,7 +107,7 @@ def check_and_promote(db: Session, board_id: int):
         print("[DEBUG] No mentor, cannot promote")
         return
 
-    # Split sides dynamically
+
     def split_side(lst, side_count):
         return lst[:side_count], lst[side_count:]
 
@@ -127,7 +120,6 @@ def check_and_promote(db: Session, board_id: int):
 
     print(f"[DEBUG] side_a_paid={side_a_paid}, side_b_paid={side_b_paid}")
 
-    # Only promote sides that are fully paid
     def promote_side(beginners, helpers, trainers):
         if not beginners:
             return None
@@ -152,7 +144,6 @@ def check_and_promote(db: Session, board_id: int):
     if side_b_paid:
         promote_side(side_b_beginners, side_b_helpers, side_b_trainers)
 
-    # Promote mentor to next board only if both sides are paid
     if side_a_paid and side_b_paid:
         next_board_name = _next_board_type(board.name)
         if next_board_name:

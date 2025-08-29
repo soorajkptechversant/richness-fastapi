@@ -6,9 +6,6 @@ from sqlalchemy.orm import relationship
 
 user_collection = db.get_collection("users")
 
-# async def get_user_by_email(email: str):
-#     return await user_collection.find_one({"email": email})
-
 
 async def get_user_by_email(email: str):
     return await db.users.find_one({"email": email})

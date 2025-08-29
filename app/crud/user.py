@@ -10,7 +10,6 @@ def create_user(db: Session, user: schemas.UserCreate):
     db.commit()
     db.refresh(db_user)
 
-    # Assign to Pearl board
     assign_to_board(db, db_user.id)
 
     return db_user

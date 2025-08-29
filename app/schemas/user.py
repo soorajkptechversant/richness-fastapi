@@ -21,7 +21,7 @@ class UserInDB(BaseModel):
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
-    # Boards info
+
     pearl_board_ids: List[int] = []
     ruby_board_ids: List[int] = []
     sapphire_board_ids: List[int] = []
@@ -29,12 +29,12 @@ class UserInDB(BaseModel):
     diamond_board_ids: List[int] = []
     black_crown_diamond_board_ids: List[int] = []
 
-# Login schema
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
 
-# Token schema
+
 class Token(BaseModel):
     access_token: str
     token_type: str

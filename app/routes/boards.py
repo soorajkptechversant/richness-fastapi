@@ -8,7 +8,7 @@ from app.models.board import Board, BoardMembership, BoardType, Role
 from app.schemas.board import (
     BoardMembershipResponse, BoardType as BoardTypeSchema, Role as RoleSchema
 )
-from app.utils.dependencies import get_current_user  # <-- import your JWT user dependency
+from app.utils.dependencies import get_current_user  
 
 router = APIRouter()
 
@@ -16,7 +16,7 @@ router = APIRouter()
 def assign_user_to_pearl(
     user_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)  # <-- login required
+    current_user: dict = Depends(get_current_user)  
 ):
     """
     Assign a user to the first available beginner slot in the Pearl board.
@@ -39,7 +39,7 @@ def assign_user_to_pearl(
 def mark_beginner_paid(
     membership_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)  # <-- login required
+    current_user: dict = Depends(get_current_user) 
 ):
     """
     Mentor action: mark a beginner as paid.
@@ -68,7 +68,7 @@ def mark_beginner_paid(
 @router.get("", response_model=List[Dict[str, Any]])
 def list_boards(
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)  # <-- login required
+    current_user: dict = Depends(get_current_user) 
 ):
     """
     List all boards with member counts per role.
@@ -102,7 +102,7 @@ def list_members_by_board(
     board_type: BoardTypeSchema,
     role: Optional[RoleSchema] = Query(default=None, description="Filter by role"),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)  # <-- login required
+    current_user: dict = Depends(get_current_user)  
 ):
     """
     Get memberships on a board; optional role filter.
